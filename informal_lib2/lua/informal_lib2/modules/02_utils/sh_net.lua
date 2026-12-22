@@ -352,31 +352,32 @@ local function applyMiddlewares(msg_name, ply, args, arg_count)
     return true
 end
 
+--
+-- лимиты сообщений и RPC
+--
+
 local function checkLimit(msg_name, ply, config, states)
     local cfg = config[msg_name]
-    if not cfg or CLIENT then
+    if not cfg or CLIENT or not IsValid(ply) then
         return true
     end
 
-    if not IsValid(ply) then
-        return true
+    local bucket = states[msg_name]
+    if not bucket then
+        bucket = {}
+        states[msg_name] = bucket
     end
 
     local steam_id = ply:SteamID64() or ply:SteamID() or tostring(ply)
-    local now_time = CurTime()
-    local msg_bucket = states[msg_name]
-    if not msg_bucket then
-        msg_bucket = {}
-        states[msg_name] = msg_bucket
-    end
+    local now = CurTime()
+    local state = bucket[steam_id]
 
-    local state = msg_bucket[steam_id]
-    if not state or now_time >= state.reset_at then
-        state = {
-            count = 0,
-            reset_at = now_time + cfg.window
-        }
-        msg_bucket[steam_id] = state
+    if not state then
+        state = { count = 0, reset_at = now + cfg.window }
+        bucket[steam_id] = state
+    elseif now >= state.reset_at then
+        state.count = 0
+        state.reset_at = now + cfg.window
     end
 
     state.count = state.count + 1
@@ -390,6 +391,26 @@ local function setLimit(config, source, msg_name, max_calls, window)
         error("inf_lib.net." .. source .. ": max_calls and window must be > 0")
     end
     config[msg_name] = { max_calls = max_calls, window = window }
+end
+
+local function pruneRateStates(states, now)
+    for msg_name, bucket in pairs(states) do
+        for steam_id, state in pairs(bucket) do
+            if now >= state.reset_at then
+                bucket[steam_id] = nil
+            end
+        end
+
+        if not next(bucket) then
+            states[msg_name] = nil
+        end
+    end
+end
+
+local function gcRateLimits()
+    local now = CurTime()
+    pruneRateStates(rate_state, now)
+    pruneRateStates(rpc_rate_state, now)
 end
 
 --
@@ -856,6 +877,9 @@ function net_mod.setProfiler(fn)
 end
 
 timer.Create("inf_lib.net.gc", 1, 0, gcPendingRequests)
+if SERVER then
+    timer.Create("inf_lib.net.pruneLimits", 60, 0, gcRateLimits)
+end
 
 local function validRequestID(id)
     return isnumber(id) and id > 0 and id <= 9007199254740991 and id % 1 == 0

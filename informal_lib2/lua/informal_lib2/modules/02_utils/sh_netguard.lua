@@ -32,6 +32,9 @@ function G.clampStr(str, maxLen)
 	return str:sub(1, maxLen)
 end
 
+local deadlines = G._deadlines or setmetatable({}, { __mode = "k" })
+G._deadlines = deadlines
+
 --- берёт первый доступный ключ игрока в порядке SteamID64, SteamID, EntIndex
 function G.rateKey(ply)
 	if not G.validPlayer(ply) then return "?" end
@@ -44,13 +47,36 @@ function G.rateLimit(store, ply, interval)
 	if interval <= 0 then return true end
 
 	local key = G.rateKey(ply)
-	local nowTime = CurTime()
-	local untilTime = store[key]
-	if untilTime and untilTime > nowTime then return false end
+	local now = CurTime()
+	local lastDeadline = store[key]
+	if lastDeadline and now < lastDeadline then return false end
 
-	store[key] = nowTime + interval
+	local expiresAt = now + interval
+	if not deadlines[store] then deadlines[store] = {} end
+	deadlines[store][key] = expiresAt
+	store[key] = expiresAt
 	return true
 end
+
+local function pruneStore(store, entries, now)
+	for key, expiresAt in pairs(entries) do
+		local expired = now >= expiresAt
+		local replaced = rawget(store, key) ~= expiresAt
+
+		if expired and not replaced then store[key] = nil end
+		if expired or replaced then entries[key] = nil end
+	end
+end
+
+local function gcRateLimits()
+	local now = CurTime()
+	for store, entries in pairs(deadlines) do
+		pruneStore(store, entries, now)
+		if not next(entries) then deadlines[store] = nil end
+	end
+end
+
+timer.Create("inf_lib.netguard.pruneLimits", 60, 0, gcRateLimits)
 
 --- оборачивает fn(ply, args, argCount) для net.use. из результатов fn передаёт дальше только явный false
 function G.middleware(fn)

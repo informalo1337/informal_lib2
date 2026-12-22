@@ -107,3 +107,5 @@ function G.useRequireAdmin(msgName)
 		if not G.admin(ply) then return false end
 	end))
 end
+
+return inf_lib.netguard

@@ -171,3 +171,5 @@ end
 function S.isSid64(s)
 	return type(s) == "string" and S.valid64(s)
 end
+
+return inf_lib.steamid

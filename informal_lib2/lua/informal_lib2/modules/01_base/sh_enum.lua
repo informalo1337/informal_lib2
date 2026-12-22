@@ -430,3 +430,5 @@ if bit then
         return bit_bxor(mask, flag)
     end
 end
+
+return inf_lib.enum

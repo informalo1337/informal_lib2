@@ -502,3 +502,5 @@ function funca.throttle(delay, fn, trailing)
 
     return wrapped, control
 end
+
+return inf_lib.funca

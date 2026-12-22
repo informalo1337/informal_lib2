@@ -311,3 +311,5 @@ function oop.class(name, base)
 end
 
 inf_lib.class = oop.class
+
+return inf_lib.oop

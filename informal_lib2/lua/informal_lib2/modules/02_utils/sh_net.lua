@@ -1,34 +1,33 @@
 inf_lib.net = inf_lib.net or {}
 
-local net_mod = inf_lib.net
 --советую ознакомится с кодом прежде чем добавлять это к себе на сервер.
-local handlers = net_mod.handlers or {}
-local raw_handlers = net_mod.raw_handlers or {}
-local receivers = net_mod.receivers or {}
-local registered = net_mod.registered or {}
-local middlewares = net_mod.middlewares or {}
-local limits = net_mod.limits or {}
-local rate_state = net_mod.rate_state or {}
-local pending_requests = net_mod.pending_requests or {}
-local rpc_handlers = net_mod.rpc_handlers or {}
-local rpc_limits = net_mod.rpc_limits or {}
-local rpc_rate_state = net_mod.rpc_rate_state or {}
+local handlers = inf_lib.net.handlers or {}
+local raw_handlers = inf_lib.net.raw_handlers or {}
+local receivers = inf_lib.net.receivers or {}
+local registered = inf_lib.net.registered or {}
+local middlewares = inf_lib.net.middlewares or {}
+local limits = inf_lib.net.limits or {}
+local rate_state = inf_lib.net.rate_state or {}
+local pending_requests = inf_lib.net.pending_requests or {}
+local rpc_handlers = inf_lib.net.rpc_handlers or {}
+local rpc_limits = inf_lib.net.rpc_limits or {}
+local rpc_rate_state = inf_lib.net.rpc_rate_state or {}
 
-net_mod.handlers = handlers
-net_mod.raw_handlers = raw_handlers
-net_mod.receivers = receivers
-net_mod.registered = registered
-net_mod.middlewares = middlewares
-net_mod.limits = limits
-net_mod.rate_state = rate_state
-net_mod.pending_requests = pending_requests
-net_mod.rpc_handlers = rpc_handlers
-net_mod.rpc_limits = rpc_limits
-net_mod.rpc_rate_state = rpc_rate_state
+inf_lib.net.handlers = handlers
+inf_lib.net.raw_handlers = raw_handlers
+inf_lib.net.receivers = receivers
+inf_lib.net.registered = registered
+inf_lib.net.middlewares = middlewares
+inf_lib.net.limits = limits
+inf_lib.net.rate_state = rate_state
+inf_lib.net.pending_requests = pending_requests
+inf_lib.net.rpc_handlers = rpc_handlers
+inf_lib.net.rpc_limits = rpc_limits
+inf_lib.net.rpc_rate_state = rpc_rate_state
 
 local request_message = "__inf_lib_net_request"
 local response_message = "__inf_lib_net_response"
-local request_sequence = net_mod.request_sequence or 0
+local request_sequence = inf_lib.net.request_sequence or 0
 local TABLE_COMPRESS_MIN = 96
 local SERVER_TABLE_BUDGET = 1024 * 1024
 
@@ -38,10 +37,10 @@ local writer_by_lua_type = {}
 local reader_by_type_id = {}
 local pack = inf_lib.funca.pack
 local unpackPacked = inf_lib.funca.unpackPacked
-local schemas = net_mod.schemas or {}
-local counters = net_mod.counters or {}
-net_mod.schemas = schemas
-net_mod.counters = counters
+local schemas = inf_lib.net.schemas or {}
+local counters = inf_lib.net.counters or {}
+inf_lib.net.schemas = schemas
+inf_lib.net.counters = counters
 
 local safeCall
 
@@ -270,7 +269,7 @@ codecs.double = codecs.number
 codecs.float = typedCodec("number", net.WriteFloat, function() return net.ReadFloat() end)
 
 --- задаёт типы обычного сообщения на обеих сторонах. {"uint16", "uint8", "bool"}, nil убирает схему
-function net_mod.schema(msg_name, fields)
+function inf_lib.net.schema(msg_name, fields)
     validateName(msg_name, "schema")
     if msg_name == request_message or msg_name == response_message then
         error("inf_lib.net.schema: reserved message")
@@ -425,10 +424,10 @@ local function counter(name)
 end
 
 --- возвращает копию счётчиков по имени или по всем сообщениям. рассылка считается за одну отправку
-function net_mod.stats(msg_name)
+function inf_lib.net.stats(msg_name)
     if msg_name == nil then
         local result = {}
-        for name in pairs(counters) do result[name] = net_mod.stats(name) end
+        for name in pairs(counters) do result[name] = inf_lib.net.stats(name) end
         return result
     end
     validateName(msg_name, "stats")
@@ -436,7 +435,7 @@ function net_mod.stats(msg_name)
     return { sent = c.sent, received = c.received, sentBytes = c.sentBytes, receivedBytes = c.receivedBytes }
 end
 
-function net_mod.resetStats(msg_name)
+function inf_lib.net.resetStats(msg_name)
     if msg_name then
         counters[msg_name] = nil
     else
@@ -449,7 +448,7 @@ end
 --
 
 --- регистрация нетки
-function net_mod.register(msg_name)
+function inf_lib.net.register(msg_name)
     validateName(msg_name, "register")
     if SERVER and not registered[msg_name] then
         util.AddNetworkString(msg_name)
@@ -514,14 +513,14 @@ for msg_name in pairs(receivers) do
 end
 
 local function registerReceiver(msg_name)
-    net_mod.register(msg_name)
+    inf_lib.net.register(msg_name)
     if receivers[msg_name] then return end
     receivers[msg_name] = true
     bindReceiver(msg_name)
 end
 
 --- читает аргументы и вызывает callback(ply, ...) на сервере или callback(...) на клиенте
-function net_mod.hook(msg_name, callback)
+function inf_lib.net.hook(msg_name, callback)
     validateName(msg_name, "hook")
     if not isfunction(callback) then
         error("inf_lib.net.hook: callback must be a function")
@@ -533,16 +532,16 @@ function net_mod.hook(msg_name, callback)
 end
 
 --- снимает обработчик перед первым вызовом, который прошёл лимиты и middleware
-function net_mod.once(msg_name, callback)
+function inf_lib.net.once(msg_name, callback)
     if not isfunction(callback) then error("inf_lib.net.once: expected a function") end
-    net_mod.hook(msg_name, function(...)
-        net_mod.unhook(msg_name)
+    inf_lib.net.hook(msg_name, function(...)
+        inf_lib.net.unhook(msg_name)
         return callback(...)
     end)
 end
 
 --- для ручного чтения через net.Read*. вызывает callback(len, ply) на сервере или callback(len) на клиенте без limit и middleware
-function net_mod.rawHook(msg_name, callback)
+function inf_lib.net.rawHook(msg_name, callback)
     validateName(msg_name, "rawHook")
     if not isfunction(callback) then
         error("inf_lib.net.rawHook: callback must be a function")
@@ -555,7 +554,7 @@ function net_mod.rawHook(msg_name, callback)
 end
 
 --- убирает обработчик и разрешение на RPC. лимиты и middleware остаются
-function net_mod.unhook(msg_name)
+function inf_lib.net.unhook(msg_name)
     validateName(msg_name, "unhook")
     handlers[msg_name] = nil
     raw_handlers[msg_name] = nil
@@ -571,7 +570,7 @@ end
 
 --- use(name, fn) или use(name, id, fn). повторный id заменяет проверку на том же месте
 --- fn(ply, args, arg_count) прерывает обработку при ошибке или явном false
-function net_mod.use(msg_name, id, fn)
+function inf_lib.net.use(msg_name, id, fn)
     validateName(msg_name, "use")
     if fn == nil then
         fn, id = id, nil
@@ -587,7 +586,7 @@ function net_mod.use(msg_name, id, fn)
 end
 
 --- снимает проверку по id или по самой функции для use(name, fn)
-function net_mod.removeMiddleware(msg_name, key)
+function inf_lib.net.removeMiddleware(msg_name, key)
     validateName(msg_name, "removeMiddleware")
     local list = middlewares[msg_name]
     local index = list and middlewareIndex(list, key)
@@ -597,18 +596,18 @@ function net_mod.removeMiddleware(msg_name, key)
 end
 
 --- на сервере пропускает до max_calls обычных сообщений от каждого игрока за window секунд
-function net_mod.limit(msg_name, max_calls, window)
+function inf_lib.net.limit(msg_name, max_calls, window)
     setLimit(limits, "limit", msg_name, max_calls, window)
 end
 
 --- ставит обычный hook и разрешает вызывать его через request. результаты callback уходят в ответ (до 253 значений)
-function net_mod.hookRPC(msg_name, callback)
-    net_mod.hook(msg_name, callback)
+function inf_lib.net.hookRPC(msg_name, callback)
+    inf_lib.net.hook(msg_name, callback)
     rpc_handlers[msg_name] = true
 end
 
 --- разрешает вызывать уже установленный hook через request. для отключения передай false
-function net_mod.allowRPC(msg_name, allowed)
+function inf_lib.net.allowRPC(msg_name, allowed)
     validateName(msg_name, "allowRPC")
     if allowed == nil then
         allowed = true
@@ -618,7 +617,7 @@ function net_mod.allowRPC(msg_name, allowed)
 end
 
 --- то же что limit, но с отдельным счётчиком для RPC
-function net_mod.limitRPC(msg_name, max_calls, window)
+function inf_lib.net.limitRPC(msg_name, max_calls, window)
     setLimit(rpc_limits, "limitRPC", msg_name, max_calls, window)
 end
 
@@ -629,8 +628,8 @@ end
 local active_message
 
 --- регистрирует сообщение и начинает ручную запись через net.Write*
-function net_mod.start(msg_name, unreliable)
-    net_mod.register(msg_name)
+function inf_lib.net.start(msg_name, unreliable)
+    inf_lib.net.register(msg_name)
     net.Start(msg_name, unreliable)
     active_message = msg_name
 end
@@ -671,7 +670,7 @@ local function sendMessage(msg_name, target, unreliable, ...)
 
     local started = false
     local ok, err = pcall(function(...)
-        net_mod.start(msg_name, unreliable)
+        inf_lib.net.start(msg_name, unreliable)
         started = true
         writeArgs(msg_name, ...)
     end, ...)
@@ -687,33 +686,33 @@ local function sendMessage(msg_name, target, unreliable, ...)
 end
 
 --- сам записывает аргументы. на сервере target это игрок, список игроков или nil (всем), на клиенте отправляет серверу
-function net_mod.send(msg_name, target, ...)
+function inf_lib.net.send(msg_name, target, ...)
     return sendMessage(msg_name, target, false, ...)
 end
 
 --- то же что send, но без гарантии доставки
-function net_mod.sendUnreliable(msg_name, target, ...)
+function inf_lib.net.sendUnreliable(msg_name, target, ...)
     return sendMessage(msg_name, target, true, ...)
 end
 
-function net_mod.broadcast(msg_name, ...)
+function inf_lib.net.broadcast(msg_name, ...)
     if CLIENT then
         error("inf_lib.net.broadcast can only be called on server")
     end
 
-    return net_mod.send(msg_name, nil, ...)
+    return inf_lib.net.send(msg_name, nil, ...)
 end
 
-function net_mod.sendTo(msg_name, ply, ...)
+function inf_lib.net.sendTo(msg_name, ply, ...)
     if CLIENT then
         error("inf_lib.net.sendTo can only be called on server")
     end
 
-    return net_mod.send(msg_name, ply, ...)
+    return inf_lib.net.send(msg_name, ply, ...)
 end
 
 --- отправляет всем игрокам кроме ботов и omitted_ply
-function net_mod.sendOmit(msg_name, omitted_ply, ...)
+function inf_lib.net.sendOmit(msg_name, omitted_ply, ...)
     if CLIENT then
         error("inf_lib.net.sendOmit can only be called on server")
     end
@@ -725,11 +724,11 @@ function net_mod.sendOmit(msg_name, omitted_ply, ...)
         end
     end
 
-    return net_mod.send(msg_name, recipients, ...)
+    return inf_lib.net.send(msg_name, recipients, ...)
 end
 
 --- отправляет только игрокам, у которых origin попадает в PVS. если получателей нет, тоже возвращает true
-function net_mod.sendPVS(msg_name, origin, ...)
+function inf_lib.net.sendPVS(msg_name, origin, ...)
     if CLIENT then
         error("inf_lib.net.sendPVS can only be called on server")
     end
@@ -749,19 +748,19 @@ function net_mod.sendPVS(msg_name, origin, ...)
         return true
     end
 
-    return net_mod.send(msg_name, recipients, ...)
+    return inf_lib.net.send(msg_name, recipients, ...)
 end
 
-function net_mod.sendToServer(msg_name, ...)
+function inf_lib.net.sendToServer(msg_name, ...)
     if SERVER then
         error("inf_lib.net.sendToServer can only be called on client")
     end
 
-    return net_mod.send(msg_name, nil, ...)
+    return inf_lib.net.send(msg_name, nil, ...)
 end
 
 --- отправляет уже записанное через net.Write* сообщение. на сервере nil в target означает отправку всем
-function net_mod.rawSend(target)
+function inf_lib.net.rawSend(target)
     return finishSend(target)
 end
 
@@ -794,7 +793,7 @@ local function beginRequest(all, msg_name, target, callback, timeout, ...)
     end
 
     request_sequence = request_sequence + 1
-    net_mod.request_sequence = request_sequence
+    inf_lib.net.request_sequence = request_sequence
     local id = request_sequence
     if all and not next(recipients) then
         safeCall("requestAll", callback, {}, false)
@@ -807,7 +806,7 @@ local function beginRequest(all, msg_name, target, callback, timeout, ...)
         results = all and {} or nil,
         expire_at = CurTime() + (tonumber(timeout) or 8)
     }
-    if not net_mod.send(request_message, target, id, msg_name, ...) then
+    if not inf_lib.net.send(request_message, target, id, msg_name, ...) then
         pending_requests[id] = nil
         return false
     end
@@ -816,31 +815,31 @@ end
 
 --- возвращает true, request_id или false при неудаче. из нескольких ответов принимает только первый
 --- на сервере вызывает callback(ply, ok, ...), на клиенте callback(ok, ...). по таймауту ok = false и ошибка "timeout"
-function net_mod.request(msg_name, target, callback, timeout, ...)
+function inf_lib.net.request(msg_name, target, callback, timeout, ...)
     return beginRequest(false, msg_name, target, callback, timeout, ...)
 end
 
 --- ждёт всех игроков из target (nil = все без ботов), затем вызывает callback(results, timed_out)
 --- results[ply] = {ok = true, values = {n = 2, ...}}. для неответивших ok = false и values[1] = "timeout"
-function net_mod.requestAll(msg_name, target, callback, timeout, ...)
+function inf_lib.net.requestAll(msg_name, target, callback, timeout, ...)
     if CLIENT then error("inf_lib.net.requestAll: server only") end
     return beginRequest(true, msg_name, target, callback, timeout, ...)
 end
 
 --- снимает ожидание ответа без вызова callback. уже отправленный запрос дойдёт до получателя
-function net_mod.cancelRequest(id)
+function inf_lib.net.cancelRequest(id)
     if not pending_requests[id] then return false end
     pending_requests[id] = nil
     return true
 end
 
 --- вручную отправляет ответ по request_id. на клиенте первый аргумент игнорируется
-function net_mod.reply(ply_or_nil, request_id, ok, ...)
+function inf_lib.net.reply(ply_or_nil, request_id, ok, ...)
     if CLIENT then
-        return net_mod.send(response_message, nil, request_id, ok, ...)
+        return inf_lib.net.send(response_message, nil, request_id, ok, ...)
     end
 
-    return net_mod.send(response_message, ply_or_nil, request_id, ok, ...)
+    return inf_lib.net.send(response_message, ply_or_nil, request_id, ok, ...)
 end
 
 local function completeRequest(id, state, timed_out, ply, ok, ...)
@@ -859,7 +858,7 @@ local function completeRequest(id, state, timed_out, ply, ok, ...)
 end
 
 local function gcPendingRequests()
-    local profiler = net_mod.profiler
+    local profiler = inf_lib.net.profiler
     local started = profiler and SysTime()
     local now = CurTime()
     for id, state in pairs(pending_requests) do
@@ -871,9 +870,9 @@ local function gcPendingRequests()
 end
 
 --- передаёт время очистки запросов в fn(name, seconds). nil отключает замеры
-function net_mod.setProfiler(fn)
+function inf_lib.net.setProfiler(fn)
     if fn ~= nil and not isfunction(fn) then error("inf_lib.net.setProfiler: expected a function") end
-    net_mod.profiler = fn
+    inf_lib.net.profiler = fn
 end
 
 timer.Create("inf_lib.net.gc", 1, 0, gcPendingRequests)
@@ -887,16 +886,16 @@ end
 
 local function handleRequest(ply, id, name, ...)
     if not validRequestID(id) or not isstring(name) then return end
-    if not rpc_handlers[name] then return net_mod.reply(ply, id, false, "rpc not allowed") end
+    if not rpc_handlers[name] then return inf_lib.net.reply(ply, id, false, "rpc not allowed") end
     local handler = handlers[name]
-    if not handler then return net_mod.reply(ply, id, false, "no handler for " .. name) end
+    if not handler then return inf_lib.net.reply(ply, id, false, "no handler for " .. name) end
     if not checkLimit(name, ply, rpc_limits, rpc_rate_state) then
-        return net_mod.reply(ply, id, false, "rpc rate limit")
+        return inf_lib.net.reply(ply, id, false, "rpc rate limit")
     end
 
     local args, count = { ... }, select("#", ...)
     if not applyMiddlewares(name, ply, args, count) then
-        return net_mod.reply(ply, id, false, "rpc denied by middleware")
+        return inf_lib.net.reply(ply, id, false, "rpc denied by middleware")
     end
 
     local result
@@ -907,10 +906,10 @@ local function handleRequest(ply, id, name, ...)
     end
     if not result[1] then
         safeLogError("rpcHandler:" .. name, result[2])
-        return net_mod.reply(ply, id, false, "internal error")
+        return inf_lib.net.reply(ply, id, false, "internal error")
     end
-    if result.n > 254 or not net_mod.reply(ply, id, unpackPacked(result)) then
-        net_mod.reply(ply, id, false, "invalid response")
+    if result.n > 254 or not inf_lib.net.reply(ply, id, unpackPacked(result)) then
+        inf_lib.net.reply(ply, id, false, "invalid response")
     end
 end
 
@@ -929,14 +928,14 @@ local function handleResponse(ply, id, ok, ...)
 end
 
 if SERVER then
-    net_mod.hook(request_message, handleRequest)
-    net_mod.hook(response_message, handleResponse)
+    inf_lib.net.hook(request_message, handleRequest)
+    inf_lib.net.hook(response_message, handleResponse)
 else
-    net_mod.hook(request_message, function(...) return handleRequest(nil, ...) end)
-    net_mod.hook(response_message, function(...) return handleResponse(nil, ...) end)
+    inf_lib.net.hook(request_message, function(...) return handleRequest(nil, ...) end)
+    inf_lib.net.hook(response_message, function(...) return handleResponse(nil, ...) end)
 end
 
-function net_mod.exists(msg_name)
+function inf_lib.net.exists(msg_name)
     validateName(msg_name, "exists")
     return handlers[msg_name] ~= nil
 end
@@ -954,17 +953,19 @@ local scoped_methods = {
 }
 
 --- добавляет префикс к имени сообщения. namespace("inventory").send("open", ply) -> send("inventory.open", ply)
-function net_mod.namespace(prefix)
+function inf_lib.net.namespace(prefix)
     validateName(prefix, "namespace")
     local scope = {}
     for _, method in ipairs(scoped_methods) do
         scope[method] = function(name, ...)
             validateName(name, method)
-            return net_mod[method](prefix .. "." .. name, ...)
+            return inf_lib.net[method](prefix .. "." .. name, ...)
         end
     end
-    scope.cancelRequest = net_mod.cancelRequest
-    scope.rawSend = net_mod.rawSend
-    scope.reply = net_mod.reply
+    scope.cancelRequest = inf_lib.net.cancelRequest
+    scope.rawSend = inf_lib.net.rawSend
+    scope.reply = inf_lib.net.reply
     return scope
 end
+
+return inf_lib.net

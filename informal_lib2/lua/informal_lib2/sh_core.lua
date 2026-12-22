@@ -1,6 +1,5 @@
 inf_lib = inf_lib or {}
-if inf_lib._loaded then return end
-inf_lib._loaded = true
+if inf_lib._loaded or inf_lib._loading then return end
 
 inf_lib.Name = "informal_lib2"
 inf_lib.Version = "0.1.0"
@@ -19,70 +18,87 @@ function inf_lib.Error(msg)
     MsgC(Color(255, 100, 100), _pre, color_white, tostring(msg), "\n")
 end
 
-local file_Find = file.Find
-local string_GetFileFromFilename = string.GetFileFromFilename
-local string_sub = string.sub
+local ready = inf_lib._readyCallbacks or {}
+inf_lib._readyCallbacks = ready
 
-local function getPrefix(fileName)
-    return string_sub(fileName, 1, 3)
+function inf_lib.isReady()
+    return inf_lib._loaded == true
 end
 
-function inf_lib.IncludeFile(path)
-    local fileName = string_GetFileFromFilename(path)
-    local prefix = getPrefix(fileName)
+local function callReady(fn)
+    local ok, err = xpcall(fn, debug.traceback)
+    if not ok then inf_lib.Error(err) end
+end
 
-    if prefix == "cl_" then
-        if SERVER then
-            AddCSLuaFile(path)
-            return
-        end
-
-        include(path)
+--- вызывает fn один раз после загрузки модулей или сразу, если библиотека уже готова
+function inf_lib.onReady(fn)
+    if not isfunction(fn) then error("inf_lib.onReady: expected a function") end
+    if inf_lib.isReady() then
+        callReady(fn)
         return
     end
 
-    if prefix == "sv_" then
-        if SERVER then
-            include(path)
-        end
-        return
-    end
-
-    if prefix == "sh_" then
-        if SERVER then
-            AddCSLuaFile(path)
-        end
-        include(path)
-        return
-    end
-
-    if SERVER then
-        AddCSLuaFile(path)
-    end
-    include(path)
+    ready[#ready + 1] = fn
 end
 
-function inf_lib.IncludeDir(dirPath, filter)
-    if string_sub(dirPath, -1) ~= "/" then
-        dirPath = dirPath .. "/"
-    end
+--
+-- загрузка
+--
 
-    local files, dirs = file_Find(dirPath .. "*", "LUA")
+local root = "informal_lib2/modules/"
+local loader = "01_base/sh_include.lua"
+local modules = {
+    "01_base/sh_enum.lua",
+    "01_base/sh_oop.lua",
 
-    table.sort(files)
-    table.sort(dirs)
+    "02_utils/sh_funca.lua",
+    "02_utils/sh_tablea.lua",
+    "02_utils/sh_steamid.lua",
 
-    for i = 1, #files do
-        local name = files[i]
-        if not filter or filter(name) then
-            inf_lib.IncludeFile(dirPath .. name)
-        end
-    end
+    "02_utils/sh_net.lua",
+    "02_utils/sh_netguard.lua"
+}
 
-    for i = 1, #dirs do
-        inf_lib.IncludeDir(dirPath .. dirs[i], filter)
-    end
+local function loadModule(name)
+    local path = root .. name
+    if SERVER then AddCSLuaFile(path) end
+
+    local result = include(path)
+    if not result then error("inf_lib: failed to load " .. path) end
+    return result
 end
 
-inf_lib.IncludeDir("informal_lib2/modules")
+local function loadModules()
+    local includeRecursive = loadModule(loader)
+    local loaded = { [root .. loader] = true }
+
+    for i = 1, #modules do
+        local name = modules[i]
+        loadModule(name)
+        loaded[root .. name] = true
+    end
+
+    -- дополнительные модули подключаем после встроенных
+    includeRecursive(root, function(path)
+        if not loaded[path] then inf_lib.IncludeFile(path) end
+    end, true)
+end
+
+local queued = #ready
+inf_lib._loading = true
+local ok, err = xpcall(loadModules, debug.traceback)
+inf_lib._loading = nil
+if not ok then
+    -- при повторной загрузке модули сами заново добавят свои колбэки
+    for i = #ready, queued + 1, -1 do ready[i] = nil end
+    error(err, 0)
+end
+
+inf_lib._loaded = true
 inf_lib.Log("loaded v" .. inf_lib.Version)
+
+for i = 1, #ready do
+    callReady(ready[i])
+    ready[i] = nil
+end
+hook.Run("InfLibReady")

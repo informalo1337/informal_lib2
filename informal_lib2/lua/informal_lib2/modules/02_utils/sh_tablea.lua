@@ -1309,3 +1309,5 @@ function tablea.freeze(tbl)
         __metatable = false
     })
 end
+
+return inf_lib.tablea
